@@ -1,0 +1,9 @@
+# Failure episodes from policy_eval
+# model:   saved_checkpoints\20260507_110350\ppo_batch_500.pt
+# seed:    100
+# seed strategy: episode
+# episodes: 100, max_steps: 500
+# Re-run with the same --seed, --seed-strategy, and --episodes to reproduce.
+
+collision_episodes: [47]
+timeout_episodes:   []

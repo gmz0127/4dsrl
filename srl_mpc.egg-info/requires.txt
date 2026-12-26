@@ -1,0 +1,16 @@
+cvxpylayers>=1.0
+numpy
+scipy
+rich
+dill
+gctl==1.2
+colorama
+scikit-learn
+pyyaml
+torch>=2.1.0
+torchrl<0.14,>=0.13
+tensordict<0.14,>=0.13
+ecos
+diffcp>=1.1.5
+ir-sim>=2.11.0
+cvxpy>=1.7

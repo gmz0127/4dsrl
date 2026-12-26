@@ -1,0 +1,57 @@
+# Environment
+max_steps: 500             # Theoretical max arrivals/episode: ~70 (10 robots × 7 trips, ~64 steps/trip, 500 steps/episode)
+display: false
+device: cpu               # 'cpu' or 'cuda'
+ckpt_dir: null            # Checkpoint directory (null = auto-timestamped under checkpoints/)
+seed: 0                   # Fixed training seed for reproducibility. Change per run (e.g. 0,1,2)
+                          # when doing variance sweeps. Keep eval seeds in a separate range
+                          # (e.g. 100+) to avoid test-on-train scenario overlap.
+# Note: `detour` now lives in controller.yaml (top-level) so the ablation travels
+# with the controller snapshot next to checkpoints.
+initial_policy_checkpoint: 'F:/A-Work/A-My work/1-4DSRL/src/4DSRL_raw/saved_checkpoints/20260507_110350/ppo_batch_500.pt'
+
+# Training schedule
+total_frames: 400000       # 10000000 ~10000 batches total (10000000 / frames_per_batch=1000).
+                             # Long-horizon training — LR schedule is DECOUPLED from
+                             # this; see `lr_T_max` below.
+frames_per_batch: 1000      # ~8 episodes per batch (4000 / 500)
+sub_batch_size: 500         # mini-batch size (must be ≤ frames_per_batch)
+num_epochs: 3              # PPO passes per batch (standard 3–10; wider net
+                           # (mu_feat=32, hidden=64) wants more reuse of each
+                           # batch's gradient signal — was 1, lifted to 3 to
+                           # close the n=25 generalisation gap vs the older
+                           # Tier-mid 85% checkpoint)
+
+# ==================World Model hyperparameters======================
+world_model_path: None
+lr_wm: 0.0001
+# ==========Imaganation Rollout============
+image_step: 5
+history_step: 5
+step_time: 0.1
+
+# ==================PPO hyperparameters==============
+gamma: 0.99              # Discount factor
+lambda: 0.95             # GAE lambda
+clip_epsilon: 0.2        # PPO clip range
+entropy_coeff: 0.01      # Entropy bonus coefficient
+lr_ppo: 0.00005              # fine-tune LR (use 0.0001, not 1e-4: PyYAML parses 1e-4 as str)
+lr_step_size: 300        # StepLR: multiply LR by `lr_decay_factor` every
+                         # `lr_step_size` batches.
+lr_decay_factor: 0.8     # 3e-4 → 2.4e-4 at batch 300 → 1.92e-4 at 600 → ...
+max_grad_norm: 1.0       # Gradient clipping
+
+# Evaluation
+eval_interval: 0         # 0 = DISABLED. Set to a positive integer (e.g. 50)
+                         # to re-enable in-training eval rollouts and the
+                         # `ppo_best.pt` selection. With eval disabled, the
+                         # only checkpoint artifacts are the periodic
+                         # `ppo_batch_<N>.pt` saves and the final
+                         # `ppo_final.pt`. Run `policy_eval.py` offline
+                         # against any of those for post-hoc metrics.
+save_interval: 50        # Save checkpoint every N batches
+eval_rollout_steps: 500  # Max steps for evaluation episodes (matches training max_steps;
+                         # shorter horizons let "stall-and-survive" policies fake high reward)
+
+
+

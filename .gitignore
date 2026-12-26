@@ -1,0 +1,8 @@
+# 检查点
+checkpoints/
+
+# worldmodel 数据与训练产物
+worldmodel/datas/
+
+
+

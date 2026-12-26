@@ -1,0 +1,163 @@
+# =============================================================================
+# SRL_MPC Controller Configuration
+# =============================================================================
+# This file configures the Model Predictive Control (MPC) motion planner
+# for coordinating multiple robots with various shapes.
+
+# --- Top-level Parameters ---
+
+# MPC prediction horizon length (number of future time steps to optimize over)
+# Larger values give smoother trajectories but increase computation time
+receding: 5
+
+# Simulation time step in seconds (should match env.yaml step_time1
+step_time: 0.1
+
+# Print timing profiling output for each solver step (useful for debugging)
+time_print: False
+
+# PyTorch device for computation: 'cpu' or 'cuda'
+# Set to 'cuda' for GPU acceleration (requires CUDA-capable GPU)
+# device: cpu
+
+# =============================================================================
+# Solver Configuration
+# =============================================================================
+solver:
+  # Use distributed (local neighbor-based) vs centralized (global) solving
+  # - false: centralized solver optimizes all robots jointly (better quality, slower)
+  # - true: each robot solves locally with its neighbors (faster, scalable)
+
+  # Number of MPC iterations per control step
+  # More iterations improve solution quality at the cost of computation time
+  iter_num: 1
+
+  # CVXPY backend solver for convex optimization
+  # Options: 'SCS', 'ECOS', 'CLARABEL', 'MPAX' (GPU, experimental)
+  # solver_method: CLARABEL
+  solver_method: SCS
+
+  # Method for computing inter-robot distances (exteroceptive problem)
+  # - 'opt':     Optimization-based dual geometric formulation (fastest for circles)
+  # - 'shapely': Shapely library geometric computation (default, works for all shapes)
+  extero_solver_method: shapely
+
+  # Legacy polygon solver method (used when extero_solver_method is 'opt')
+  # - 'shapely': use Shapely for polygon distance
+  # - 'opt':     use optimization-based formulation
+  # poly_solver_method: shapely
+
+  # Whether to use CvxpyLayer for differentiable optimization
+  # Set to false to use raw CVXPY solve (e.g., for MPAX GPU solver)
+  # use_layer: true
+
+# =============================================================================
+# Initial Path (Reference Trajectory) Configuration
+# =============================================================================
+ipath:
+  # Distance interval between path points (meters)
+  interval: 0.1
+
+  # Curve interpolation style for path generation from waypoints
+  # - 'line':   straight line segments (fastest)
+  # - 'dubins': Dubins curves (forward-only, smooth turns)
+  # - 'reeds':  Reeds-Shepp curves (allows reverse motion)
+  curve_style: line
+
+  # Loop the path: restart from the beginning when reaching the end
+  loop: false
+
+  # Distance threshold (meters) to consider a robot has arrived at its goal
+  arrive_threshold: 0.4
+
+  # Distance threshold (meters) for finding the closest point on the path
+  close_threshold: 0.1
+
+  # Number of path indices to search around current position for closest point
+  ind_range: 10
+
+  # Path index threshold for arrival detection
+  # Robot is considered arrived when within this many indices of the path end
+  arrive_index_threshold: 3
+
+  # Whether to update the reference path from the robot's current state
+  # - true:  recompute path from current position (adapts to deviations)
+  # - false: keep the original path fixed
+  update_ipath: true
+
+  # Minimum turning radius for Dubins/Reeds-Shepp curves (auto-computed if omitted)
+  # min_radius: 0.5
+
+# =============================================================================
+# Adjustment Parameters (Cost Weights and Physical Constraints)
+# =============================================================================
+adjust:
+  # Collision avoidance penalty weight in the cost function
+  # Higher values enforce stronger separation between robots
+  # Note: cannot be changed at runtime as it affects problem structure
+  ro_obs: 100
+
+  # State tracking weights (can use 'ws' as a combined shorthand for both)
+  # ws_pos:   penalizes deviation from reference position — higher = stronger goal pull
+  # ws_theta: penalizes deviation from reference heading — lower = allows more turning
+  # Position tracking weight: penalizes deviation from reference path
+  ws_pos: 1.0
+  # Heading tracking weight: penalizes deviation from reference heading
+  ws_theta: 0.01
+
+  # Control input weight: penalizes large control efforts
+  # Higher values produce smoother, more energy-efficient motions
+  wu: 1.0
+
+  # Desired forward speed (m/s) for reference trajectory generation
+  desired_speed: 1.0
+
+  # Speed bounds: [max_linear_speed (m/s), max_angular_speed (rad/s)]
+  speed_bound: [2.0, 3.14]
+
+  # Acceleration bounds: [max_linear_accel (m/s²), max_angular_accel (rad/s²)]
+  acce_bound: [2.0, 2.0]
+
+  # Minimum safety distance (meters) between robot boundaries
+  # Used in collision avoidance constraints.
+  # Training-init: 0.2 m — chosen so the PPO policy starts from a margin
+  # where the underlying SRL_MPC has reasonable "stop-in-time" headroom (the
+  # operating point of the v4.0 "97%" checkpoint). The policy is free to
+  # adapt downward via Δsafety_distance per step (clamp [0.15, 1.0] in env.py),
+  # so this only sets the starting sd at episode 0; the eval-time policy
+  # will explore the full [0.15, 1.0] range.
+  safety_distance: 0.2
+
+  # Number of nearest neighbors to consider in distributed solving
+  # Only used when solver.distribute is true
+  # Higher values improve safety but increase computation
+  neighbor_num: 5
+  # CBF (Control Barrier Function) decay rate
+  # Controls how aggressively the CBF constraint enforces safety
+  # Only used when debug.cbf is true; smaller values = more conservative
+  gamma: 0.9
+  # Number of horizon steps to enforce CBF constraint (default: receding - 1 = all steps)
+  # Reducing this makes CBF less conservative: CBF with fixed μ is only accurate
+  # for near-future steps; far-future steps add constraints with stale direction estimates
+  cbf_horizon: 3
+  # Number of neighbors for CBF constraints (null = all neighbors)
+  cbf_neighbors: 3
+  dist_horizon: 1
+
+# =============================================================================
+# Debug Configuration
+# =============================================================================
+debug:
+  # Use distributed (local neighbor-based) vs centralized (global) solving
+  distribute: True
+  # Enable Control Barrier Function (CBF) hard safety constraints
+  # - false: use soft collision avoidance via cost penalty (ro_obs)
+  # - true:  add hard CBF constraints guaranteeing forward invariance of safe set
+  cbf: True
+  distance_cost: False
+  # Apply the policy's dx/dy sub-goal detour. Set false to ablate: dx/dy are
+  # zeroed in env._step / policy_eval so the policy effectively drives only
+  # (Δws_pos, Δwu). Action spec stays 4-dim so checkpoints remain compatible
+  # across detour=true/false runs. Consumed by IRSimEnv and policy_eval.py;
+  # SRL_MPC itself silently ignores this key.
+  detour: False
